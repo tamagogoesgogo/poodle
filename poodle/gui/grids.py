@@ -104,11 +104,12 @@ class SimpleDictGrid(QWidget):
 
     def _add_row(self):
         # Move the '+' button down one row first
-        btn = self._layout.itemAtPosition(self._row_count, 0)
-        if btn:
-            self._layout.removeItem(btn)
+        btn_item = self._layout.itemAtPosition(self._row_count, 0)
+        if btn_item:
+            btn = btn_item.widget()
+            self._layout.removeWidget(btn)
             self._append_row(editable=self._editable)
-            self._layout.addWidget(btn.widget(), self._row_count, 0)
+            self._layout.addWidget(btn, self._row_count, 0)
         else:
             self._append_row(editable=self._editable)
 
@@ -121,11 +122,20 @@ class SimpleDictGrid(QWidget):
         return content
 
     def overwrite(self, input_dict: dict):
-        items = list(input_dict.items())
-        for i, (k, v) in enumerate(items):
-            if i < len(self._key_entries):
-                self._key_entries[i].setText(str(k))
-                self._val_entries[i].setText(str(v))
+        # Rebuild the rows, so pairs added or removed in Raw show up here
+        btn_item = self._layout.itemAtPosition(self._row_count, 0)
+        btn = btn_item.widget() if btn_item else None
+        if btn:
+            self._layout.removeWidget(btn)
+        for e in self._key_entries + self._val_entries:
+            self._layout.removeWidget(e)
+            e.deleteLater()
+        self._key_entries, self._val_entries = [], []
+        self._row_count = 0
+        for k, v in input_dict.items():
+            self._append_row(str(k), str(v), self._editable)
+        if btn:
+            self._layout.addWidget(btn, self._row_count, 0)
 
 
 class DictListGrid(QWidget):
@@ -191,11 +201,20 @@ class DictListGrid(QWidget):
         }
 
     def overwrite(self, input_dict: dict):
-        items = list(input_dict.items())
-        for i, (k, v) in enumerate(items):
-            if i < len(self._key_entries):
-                self._key_entries[i].setText(str(k))
-                self._list_grids[i].overwrite(v)
+        # Rebuild the rows, so keys added or removed in Raw show up here
+        btn_item = self._layout.itemAtPosition(self._row_count, 0)
+        btn = btn_item.widget() if btn_item else None
+        if btn:
+            self._layout.removeWidget(btn)
+        for w in self._key_entries + self._list_grids:
+            self._layout.removeWidget(w)
+            w.deleteLater()
+        self._key_entries, self._list_grids = [], []
+        self._row_count = 0
+        for k, v in input_dict.items():
+            self._append_row(str(k), v, self._dict_editable)
+        if btn:
+            self._layout.addWidget(btn, self._row_count, 0)
 
 
 class DictButtonGrid(QWidget):
@@ -484,11 +503,22 @@ class MultiChoiceQuestionGrid(GeneralQuestionGrid):
         self._layout.insertRow(5, 'false_answers', self.false_answers_field)
         self._fields['false_answers'] = self.false_answers_field
 
-        self.single_field = QLineEdit(str(self.content['single']))
+        self.single_field = QLineEdit(self._single_text(self.content))
         self._layout.insertRow(6, 'single', self.single_field)
         self._fields['single'] = self.single_field
 
         self.check_optional()
+
+    @staticmethod
+    def _single_text(content: dict) -> str:
+        # Questions made with add_question() in the terminal may lack 'single'
+        # or store it as a bool; default like the Moodle export does.
+        single = content.get('single', len(content['correct_answers']) == 1)
+        return str(int(bool(single)))
+
+    def overwrite(self, question_content: dict):
+        super().overwrite(question_content)
+        self.single_field.setText(self._single_text(question_content))
 
 
 class NumericalQuestionGrid(GeneralQuestionGrid):
